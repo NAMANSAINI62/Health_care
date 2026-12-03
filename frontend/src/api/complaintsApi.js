@@ -4,7 +4,8 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  withCredentials: true, // It basicakly enables browser to automatically send and receive HttpOnly cookies
+  withCredentials: true, // Enables browser to automatically send and receive HttpOnly cookies
+  timeout: 25000, // Prevent infinite loading spinner if backend/DB is slow or unreachable
   headers: {
     'Content-Type': 'application/json',
   },

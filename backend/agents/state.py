@@ -15,6 +15,8 @@ class ComplaintAgentState(BaseModel):
     assistant_message: str = ""
     tool_used: str = "log_complaint"
     status: str = "Pending Triage"
+    error: Optional[str] = None
+    failed_node: Optional[str] = None
 
     def get(self, key: str, default: Any = None) -> Any:
         return getattr(self, key, default)

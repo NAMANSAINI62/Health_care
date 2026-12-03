@@ -79,7 +79,21 @@ app.include_router(auth_router)
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "app": "Pharma QMS Complaint System"}
+    from sqlalchemy import text
+    from database.connection import AsyncSessionLocal
+
+    db_status = "ok"
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "unreachable"
+
+    return {
+        "status": "ok",
+        "database": db_status,
+        "app": "Pharma QMS Complaint System",
+    }
 
 if __name__ == "__main__":
     host = os.getenv("BACKEND_HOST", "127.0.0.1")

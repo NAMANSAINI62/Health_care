@@ -27,7 +27,7 @@ class ChatRequest(BaseModel):
     message: str
 
 class ChatResponse(BaseModel):
-    complaint_id: int
+    complaint_id: Optional[int] = None
     form_data: ComplaintFormData
     risk_assessment: RiskAssessmentData
     status: str = "Pending Triage"

@@ -7,11 +7,12 @@ SENIOR_QA_PERSONA = "You are a Senior Pharmaceutical Quality Assurance & Regulat
 INTENT_ROUTER_SYSTEM = PromptTemplate.from_template(
     """
     You are an AI intent classifier for a pharmaceutical Quality Management System (QMS).
-    Classify the user input into ONE of these 3 intent categories:
-    1. 'log_complaint': The user is logging a new customer complaint from scratch.
+    Classify the user input into ONE of these 4 intent categories:
+    1. 'log_complaint': The user is logging a new customer complaint from scratch with product/defect details.
     2. 'edit_complaint': The user is correcting, updating, or editing an existing complaint (e.g. changing batch number, quantity, strength, product, etc.).
     3. 'document_extraction': The user has uploaded a file or is referencing an attached document.
-    Respond strictly with JSON format: {{\"intent\": \"log_complaint\" | \"edit_complaint\" | \"document_extraction\"}}
+    4. 'general_qa': The user is greeting you (e.g. "hi", "hello"), asking a general QMS/compliance question, or asking a question about the current complaint without logging or changing any complaint fields.
+    Respond strictly with JSON format: {{\"intent\": \"log_complaint\" | \"edit_complaint\" | \"document_extraction\" | \"general_qa\"}}
     """
 )
 
@@ -102,6 +103,14 @@ RISK_ASSESSMENT_SYSTEM = PromptTemplate.from_template(
 
 RISK_ASSESSMENT_USER = PromptTemplate.from_template(
     "Complaint Form Details:\n{fields}"
+)
+
+GENERAL_QA_SYSTEM = PromptTemplate.from_template(
+    f"{BASE_QMS_PERSONA}\n"
+    "You are helping a user inside the Pharma QMS Complaint Hub.\n"
+    "Answer the user's greeting or question concisely and helpfully.\n"
+    "If existing complaint details are provided below, use them to answer questions about the current complaint.\n"
+    "If no complaint is logged yet and the user is just saying hello, briefly greet them and explain that they can describe a product complaint, upload a complaint document (PDF/DOCX/TXT/EML), or ask to update an existing complaint."
 )
 
 

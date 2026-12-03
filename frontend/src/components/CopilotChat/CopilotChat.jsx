@@ -52,16 +52,18 @@ export const CopilotChat = () => {
     try {
       const response = await sendChatMessage(complaintId, textToSend);
 
-      dispatch(setComplaintState({
-        complaint_id: response.complaint_id,
-        form_data: response.form_data,
-        risk_assessment: response.risk_assessment,
-        status: response.status
-      }));
+      if (response.tool_used !== 'general_qa') {
+        dispatch(setComplaintState({
+          complaint_id: response.complaint_id,
+          form_data: response.form_data,
+          risk_assessment: response.risk_assessment,
+          status: response.status
+        }));
 
-      if (response.form_data) {
-        const nonNullKeys = Object.keys(response.form_data).filter(k => Boolean(response.form_data[k]));
-        dispatch(setLastUpdatedFields(nonNullKeys));
+        if (response.form_data) {
+          const nonNullKeys = Object.keys(response.form_data).filter(k => Boolean(response.form_data[k]));
+          dispatch(setLastUpdatedFields(nonNullKeys));
+        }
       }
 
       dispatch(setCurrentTool(response.tool_used));
@@ -113,16 +115,18 @@ export const CopilotChat = () => {
     try {
       const response = await uploadDocumentFile(file, complaintId);
 
-      dispatch(setComplaintState({
-        complaint_id: response.complaint_id,
-        form_data: response.form_data,
-        risk_assessment: response.risk_assessment,
-        status: response.status
-      }));
+      if (response.tool_used !== 'general_qa') {
+        dispatch(setComplaintState({
+          complaint_id: response.complaint_id,
+          form_data: response.form_data,
+          risk_assessment: response.risk_assessment,
+          status: response.status
+        }));
 
-      if (response.form_data) {
-        const nonNullKeys = Object.keys(response.form_data).filter(k => Boolean(response.form_data[k]));
-        dispatch(setLastUpdatedFields(nonNullKeys));
+        if (response.form_data) {
+          const nonNullKeys = Object.keys(response.form_data).filter(k => Boolean(response.form_data[k]));
+          dispatch(setLastUpdatedFields(nonNullKeys));
+        }
       }
 
       dispatch(addMessage({

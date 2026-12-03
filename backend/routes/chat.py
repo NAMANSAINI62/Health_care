@@ -1,7 +1,7 @@
 import io
 import time
 import logging
-from typing import Optional, Dict
+from typing import Optional, Dict, cast
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -72,7 +72,7 @@ async def chat_with_copilot(
             if complaint_obj:
                 existing_fields = complaint_to_dict(complaint_obj)
 
-        initial_state: ComplaintAgentState = {
+        initial_state = cast(ComplaintAgentState, {
             "complaint_id": req.complaint_id,
             "user_message": req.message,
             "document_text": None,
@@ -85,10 +85,10 @@ async def chat_with_copilot(
             "assistant_message": "",
             "tool_used": "log_complaint",
             "status": "Pending Triage"
-        }
+        })
 
-        # Run LangGraph pipeline
-        final_state = complaint_agent_graph.invoke(initial_state)
+        # Run LangGraph pipeline asynchronously (non-blocking)
+        final_state = await complaint_agent_graph.ainvoke(initial_state)
 
         merged = final_state.get("merged_fields", {})
         risk = final_state.get("risk_assessment", {})
@@ -96,6 +96,35 @@ async def chat_with_copilot(
         assistant_msg = final_state.get("assistant_message", "Complaint processed.")
         status = final_state.get("status", "Pending Triage")
         changed = final_state.get("changed_fields", {})
+
+        # General Q&A: do not create blank complaints or overwrite existing risk/fields
+        if tool_used == "general_qa":
+            if complaint_obj:
+                complaint_db_id = cast(int, complaint_obj.id)
+                db.add(ComplaintChatMessage(complaint_id=complaint_db_id, role="user", content=req.message, tool_used=tool_used))
+                db.add(ComplaintChatMessage(complaint_id=complaint_db_id, role="assistant", content=assistant_msg, tool_used=tool_used))
+                await db.commit()
+                return ChatResponse(
+                    complaint_id=complaint_db_id,
+                    form_data=ComplaintFormData(**existing_fields),
+                    risk_assessment=RiskAssessmentData(
+                        severity=str(complaint_obj.severity or "Minor"),
+                        suggested_next_action=str(complaint_obj.suggested_next_action or ""),
+                        initial_risk_assessment=str(complaint_obj.initial_risk_assessment or ""),
+                        likely_root_cause=str(complaint_obj.likely_root_cause or ""),
+                    ),
+                    status=str(complaint_obj.status or "Pending Triage"),
+                    assistant_message=assistant_msg,
+                    tool_used=tool_used,
+                )
+            return ChatResponse(
+                complaint_id=None,
+                form_data=ComplaintFormData(),
+                risk_assessment=RiskAssessmentData(severity=""),
+                status="Pending Triage",
+                assistant_message=assistant_msg,
+                tool_used=tool_used,
+            )
 
         # Database Persistence
         if not complaint_obj:
@@ -124,20 +153,23 @@ async def chat_with_copilot(
             for f in FORM_FIELDS:
                 if f in merged:
                     setattr(complaint_obj, f, merged[f])
-            complaint_obj.status = status
-            complaint_obj.severity = risk.get("severity")
-            complaint_obj.suggested_next_action = risk.get("suggested_next_action")
-            complaint_obj.initial_risk_assessment = risk.get("initial_risk_assessment")
-            complaint_obj.likely_root_cause = risk.get("likely_root_cause")
+            if risk:
+                complaint_obj.status = status
+                complaint_obj.severity = risk.get("severity")
+                complaint_obj.suggested_next_action = risk.get("suggested_next_action")
+                complaint_obj.initial_risk_assessment = risk.get("initial_risk_assessment")
+                complaint_obj.likely_root_cause = risk.get("likely_root_cause")
+
+        complaint_db_id = cast(int, complaint_obj.id)
 
         # Chat history
-        db.add(ComplaintChatMessage(complaint_id=complaint_obj.id, role="user", content=req.message, tool_used=tool_used))
-        db.add(ComplaintChatMessage(complaint_id=complaint_obj.id, role="assistant", content=assistant_msg, tool_used=tool_used))
+        db.add(ComplaintChatMessage(complaint_id=complaint_db_id, role="user", content=req.message, tool_used=tool_used))
+        db.add(ComplaintChatMessage(complaint_id=complaint_db_id, role="assistant", content=assistant_msg, tool_used=tool_used))
 
         # Audit Trail Logging
         for field_name, audit_data in changed.items():
             db.add(ComplaintFieldAudit(
-                complaint_id=complaint_obj.id,
+                complaint_id=complaint_db_id,
                 field_name=field_name,
                 old_value=audit_data.get("old_value"),
                 new_value=audit_data.get("new_value"),
@@ -155,10 +187,10 @@ async def chat_with_copilot(
         )
 
         return ChatResponse(
-            complaint_id=complaint_obj.id,
+            complaint_id=complaint_db_id,
             form_data=form_data_obj,
             risk_assessment=risk_obj,
-            status=complaint_obj.status,
+            status=str(complaint_obj.status),
             assistant_message=assistant_msg,
             tool_used=tool_used
         )
@@ -226,8 +258,8 @@ async def upload_document(
         processed_doc = process_document_structurally(extracted_text)
         structural_chunks = processed_doc.get("structural_chunks", [])
 
-        initial_state: ComplaintAgentState = {
-            "complaint_id": complaint_id,
+        initial_state = cast(ComplaintAgentState, {
+            "complaint_id": parsed_cid,
             "user_message": f"Extract complaint details from document: {filename}",
             "document_text": extracted_text,
             "structural_chunks": structural_chunks,
@@ -240,9 +272,9 @@ async def upload_document(
             "assistant_message": "",
             "tool_used": "document_extraction",
             "status": "Pending Triage"
-        }
+        })
 
-        final_state = complaint_agent_graph.invoke(initial_state)
+        final_state = await complaint_agent_graph.ainvoke(initial_state)
 
         merged = final_state.get("merged_fields", {})
         risk = final_state.get("risk_assessment", {})
@@ -277,18 +309,20 @@ async def upload_document(
             for f in FORM_FIELDS:
                 if f in merged:
                     setattr(complaint_obj, f, merged[f])
-            complaint_obj.status = status
-            complaint_obj.severity = risk.get("severity")
-            complaint_obj.suggested_next_action = risk.get("suggested_next_action")
-            complaint_obj.initial_risk_assessment = risk.get("initial_risk_assessment")
-            complaint_obj.likely_root_cause = risk.get("likely_root_cause")
+            if risk:
+                complaint_obj.status = status
+                complaint_obj.severity = risk.get("severity")
+                complaint_obj.suggested_next_action = risk.get("suggested_next_action")
+                complaint_obj.initial_risk_assessment = risk.get("initial_risk_assessment")
+                complaint_obj.likely_root_cause = risk.get("likely_root_cause")
 
-        db.add(ComplaintChatMessage(complaint_id=complaint_obj.id, role="user", content=f"Uploaded file: {filename}", tool_used=tool_used))
-        db.add(ComplaintChatMessage(complaint_id=complaint_obj.id, role="assistant", content=assistant_msg, tool_used=tool_used))
+        complaint_id_value = cast(int, complaint_obj.id)
+        db.add(ComplaintChatMessage(complaint_id=complaint_id_value, role="user", content=f"Uploaded file: {filename}", tool_used=tool_used))
+        db.add(ComplaintChatMessage(complaint_id=complaint_id_value, role="assistant", content=assistant_msg, tool_used=tool_used))
 
         for field_name, audit_data in changed.items():
             db.add(ComplaintFieldAudit(
-                complaint_id=complaint_obj.id,
+                complaint_id=complaint_id_value,
                 field_name=field_name,
                 old_value=audit_data.get("old_value"),
                 new_value=audit_data.get("new_value"),
@@ -306,10 +340,10 @@ async def upload_document(
         )
 
         return ChatResponse(
-            complaint_id=complaint_obj.id,
+            complaint_id=complaint_id_value,
             form_data=form_data_obj,
             risk_assessment=risk_obj,
-            status=complaint_obj.status,
+            status=str(complaint_obj.status),
             assistant_message=assistant_msg,
             tool_used=tool_used
         )
