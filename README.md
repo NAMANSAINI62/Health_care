@@ -1,8 +1,8 @@
-# 🏥 Pharma QMS Complaint Hub — AI-Powered Quality Management System
+# 🏥 Pharma Complaint Hub — AI Complaint Management System
 
-**Pharmaceutical Manufacturing Quality Management System (FDA 21 CFR Part 11 Compliant)**
+**AI-Powered Pharma Complaint System**
 
-An end-to-end, AI-driven Quality Management System (QMS) for Active Pharmaceutical Ingredient (API) customer complaint processing, automated triage and risk assessment.
+An end-to-end AI system for pharma customer complaint logging, automated triage, and risk assessment.
 
 ---
 
@@ -19,7 +19,7 @@ An end-to-end, AI-driven Quality Management System (QMS) for Active Pharmaceutic
 
 ## 🌟 Core Paradigm: 100% Agent-Driven Form Population
 
-The left-hand complaint form is a **read-only reactive display**. Regulatory operators and QA specialists **never manually type** into form fields. All form entries, partial edits, QMS risk assessments, root cause determinations, and document extractions are orchestrated by the **LangGraph AI Co-Pilot** in the right-hand chat panel via natural language conversation or direct document uploads (`.pdf`, `.txt`, `.eml`, `.doc`, `.docx`).
+The left-hand complaint form is a **read-only reactive display**. QA users **never manually type** into form fields. All form entries, partial edits, risk assessments, root cause predictions, and document extractions are handled by the **LangGraph AI Co-Pilot** in the right-hand chat panel via natural language or document uploads (`.pdf`, `.txt`, `.eml`, `.doc`, `.docx`).
 
 ---
 
@@ -31,9 +31,9 @@ The left-hand complaint form is a **read-only reactive display**. Regulatory ope
    - `Batch/Lot Number`, `Manufacturing Date`, `Expiry Date`, `Affected Quantity`
    - `Complaint Category`, `Originating Site/Block`, `Impacted NPM`, `Detailed Description`
 2. **Partial Field Editing with State Preservation** — Allows operators to request changes to specific fields (e.g., *"Update batch to B-8821 and quantity to 150 vials"*). The agent merges only the requested differences while strictly maintaining all existing complaint data.
-3. **In-Memory Document Extraction (Zero-RAG)** — Directly parses uploaded regulatory documents in RAM with `pypdf`, feeding structured text chunks into the LangGraph extraction pipeline without needing vector databases or embedding indexing.
-4. **Resilient Multi-LLM Fallback** — Employs Groq (`qwen/qwen3.8-27b`) as the ultra-fast primary inference engine with automated fallback to Google Gemini (`gemini-flash-lite-latest`) using `ChatModel.with_fallbacks()`.
-5. **QMS Risk & Prevention Engine** — Predicts root causes and suggests corrective/preventive actions (CAPA-aligned guidance) based on pharmaceutical quality standards.
+3. **In-Memory Document Extraction (Zero-RAG)** — Directly parses uploaded documents in RAM with `pypdf`, feeding structured text chunks into the LangGraph extraction pipeline without needing vector databases or embedding indexing.
+4. **Resilient Multi-LLM Fallback** — Employs Groq (`qwen/qwen3.8-27b`) as the ultra-fast primary inference engine with automated fallback to Google Gemini (`gemini-3.5-flash-lite`) using `ChatModel.with_fallbacks()`.
+5. **Risk & Action Engine** — Predicts root causes and suggests corrective actions based on complaint details.
 
 ### 🛡️ Enterprise Security & Authentication
 1. **HttpOnly Cookie-Based JWT Auth** — Authentication tokens are stored in `HttpOnly`, `SameSite=Lax` cookies rather than `localStorage`. This completely eliminates token theft risks via Cross-Site Scripting (XSS).
@@ -46,8 +46,8 @@ The left-hand complaint form is a **read-only reactive display**. Regulatory ope
 5. **Prompt Injection Guardrails** — User inputs are wrapped in strict XML data boundaries (`<user_input>...</user_input>`) with system instructions to treat content purely as literal data.
 6. **HTTP Security Headers** — Injected on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 1; mode=block`, and `Referrer-Policy: strict-origin-when-cross-origin`.
 
-### 📋 Compliance & Regulatory Audit (FDA 21 CFR Part 11)
-1. **Immutable Field-Level Audit Trail** — Automatically captures every mutation (`field_name`, `old_value`, `new_value`, `changed_by`, `timestamp`) formatted in **Indian Standard Time (IST)**.
+### 📋 Audit Logs & History
+1. **Field-Level Audit Logs** — Automatically captures every mutation (`field_name`, `old_value`, `new_value`, `changed_by`, `timestamp`) formatted in **Indian Standard Time (IST)**.
 2. **Zero-Data-Loss Hydration** — Active complaint context is retained across browser reloads via automated state hydration.
 3. **Session Verification** — Automatic `/api/auth/me` background verification on application load with user profile badge and logout controls.
 
@@ -199,7 +199,7 @@ Health_care/
 | :--- | :--- | :--- |
 | `GET` | `/api/complaints` | Retrieve all complaints (ordered by latest update) |
 | `GET` | `/api/complaints/{id}` | Retrieve specific complaint with chat history and audit logs |
-| `GET` | `/api/complaints/{id}/audit` | Retrieve field-level audit trail |
+| `GET` | `/api/complaints/{id}/audit` | Retrieve field-level audit logs |
 
 ### 🤖 AI Copilot & Document Upload
 | Method | Endpoint | Rate Limit | Description |

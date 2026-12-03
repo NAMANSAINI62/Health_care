@@ -9,17 +9,17 @@ export const ComplaintForm = () => {
   };
 
   const fieldsConfig = [
-    { key: 'complaint_source', label: 'Complaint Source / Channel', placeholder: 'e.g. Hospital Direct Email' },
-    { key: 'customer_name', label: 'Customer / Reporting Entity', placeholder: 'e.g. Global Health Clinic' },
+    { key: 'complaint_source', label: 'Source', placeholder: 'e.g. Hospital Direct Email' },
+    { key: 'customer_name', label: 'Customer', placeholder: 'e.g. Global Health Clinic' },
     { key: 'product_name', label: 'Product Name', placeholder: 'e.g. Metformin 500mg' },
-    { key: 'product_strength', label: 'Dosage / Strength', placeholder: 'e.g. 500mg' },
-    { key: 'batch_lot_number', label: 'Batch / Lot Number', placeholder: 'e.g. MFM-8812' },
-    { key: 'manufacturing_date', label: 'Manufacturing Date', placeholder: 'e.g. Feb 2026' },
+    { key: 'product_strength', label: 'Strength', placeholder: 'e.g. 500mg' },
+    { key: 'batch_lot_number', label: 'Batch No.', placeholder: 'e.g. MFM-8812' },
+    { key: 'manufacturing_date', label: 'Mfg. Date', placeholder: 'e.g. Feb 2026' },
     { key: 'expiry_date', label: 'Expiry Date', placeholder: 'e.g. Feb 2028' },
-    { key: 'affected_quantity', label: 'Affected Quantity', placeholder: 'e.g. 1000 tablets' },
-    { key: 'complaint_category', label: 'Complaint Category', placeholder: 'e.g. Chipped / Capping Tablets' },
-    { key: 'originating_site_block', label: 'Manufacturing Site / Block', placeholder: 'e.g. Block A - Solid Dosage' },
-    { key: 'impacted_npm', label: 'Impacted Non-Product Material', placeholder: 'e.g. PVC/PVDC Blister Film' },
+    { key: 'affected_quantity', label: 'Quantity', placeholder: 'e.g. 1000 tablets' },
+    { key: 'complaint_category', label: 'Category', placeholder: 'e.g. Chipped / Capping Tablets' },
+    { key: 'originating_site_block', label: 'Site / Block', placeholder: 'e.g. Block A - Solid Dosage' },
+    { key: 'impacted_npm', label: 'Impacted Material', placeholder: 'e.g. PVC/PVDC Blister Film' },
   ];
 
   return (
@@ -27,7 +27,7 @@ export const ComplaintForm = () => {
       <div className="section-header-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
         <div className="section-title" style={{ margin: 0 }}>
           <FileText size={18} className="text-blue-600" />
-          Customer Complaint Form
+          Complaint Form
         </div>
 
       </div>
@@ -48,7 +48,7 @@ export const ComplaintForm = () => {
         ))}
 
         <div className="form-group full-width">
-          <label className="form-label">Detailed Complaint Description</label>
+          <label className="form-label">Description</label>
           <textarea
             readOnly
             tabIndex={-1}

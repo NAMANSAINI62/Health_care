@@ -92,7 +92,7 @@ async def health_check():
     return {
         "status": "ok",
         "database": db_status,
-        "app": "Pharma QMS Complaint System",
+        "app": "Pharma Complaint Hub",
     }
 
 if __name__ == "__main__":

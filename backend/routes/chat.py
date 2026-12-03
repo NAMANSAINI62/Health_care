@@ -166,7 +166,7 @@ async def chat_with_copilot(
         db.add(ComplaintChatMessage(complaint_id=complaint_db_id, role="user", content=req.message, tool_used=tool_used))
         db.add(ComplaintChatMessage(complaint_id=complaint_db_id, role="assistant", content=assistant_msg, tool_used=tool_used))
 
-        # Audit Trail Logging
+        # Audit Logs
         for field_name, audit_data in changed.items():
             db.add(ComplaintFieldAudit(
                 complaint_id=complaint_db_id,

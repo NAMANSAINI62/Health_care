@@ -49,7 +49,7 @@ async def document_extraction_tool_node(state: ComplaintAgentState) -> Complaint
         cleaned = {k: str(extracted.get(k, "") or "") for k in ALLOWED_COMPLAINT_FIELDS}
 
         # Merge non-empty extracted fields onto existing fields so uploading to an existing complaint
-        # never wipes out previously saved fields and produces accurate Part 11 audit diffs.
+        # never wipes out previously saved fields and produces accurate audit log diffs.
         for k, new_val in cleaned.items():
             if new_val:
                 old_val = merged.get(k, "")

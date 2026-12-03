@@ -4,21 +4,21 @@ import { fetchComplaintAudit } from '../../api/complaintsApi';
 
 // Friendly labels for form fields
 const FIELD_LABELS = {
-  complaint_source: "Complaint Source",
-  customer_name: "Customer / Entity",
+  complaint_source: "Source",
+  customer_name: "Customer",
   product_name: "Product Name",
-  product_strength: "Dosage / Strength",
-  batch_lot_number: "Batch / Lot Number",
-  manufacturing_date: "Manufacturing Date",
+  product_strength: "Strength",
+  batch_lot_number: "Batch No.",
+  manufacturing_date: "Mfg. Date",
   expiry_date: "Expiry Date",
-  affected_quantity: "Affected Quantity",
-  complaint_category: "Complaint Category",
-  complaint_description: "Complaint Description",
-  originating_site_block: "Manufacturing Site / Block",
-  impacted_npm: "Impacted Material (NPM)",
-  status: "Complaint Status",
-  severity: "Risk Severity",
-  suggested_next_action: "Suggested Next Action"
+  affected_quantity: "Quantity",
+  complaint_category: "Category",
+  complaint_description: "Description",
+  originating_site_block: "Site / Block",
+  impacted_npm: "Impacted Material",
+  status: "Status",
+  severity: "Severity",
+  suggested_next_action: "Suggested Action"
 };
 
 export const AuditLogModal = ({ complaintId, isOpen, onClose }) => {
@@ -179,10 +179,10 @@ export const AuditLogModal = ({ complaintId, isOpen, onClose }) => {
         <div className="modal-header flex justify-between items-center">
           <div>
             <h3 className="text-base font-bold text-slate-800">
-              Audit Trail & History Log — Complaint #{complaintId}
+              Audit Logs — Complaint #{complaintId}
             </h3>
             <p className="text-xs text-slate-500">
-              Grouped timeline of AI extraction & user modification events
+              History of AI extractions and field updates
             </p>
           </div>
           <button onClick={onClose} className="modal-close-btn" aria-label="Close modal">
@@ -195,12 +195,12 @@ export const AuditLogModal = ({ complaintId, isOpen, onClose }) => {
           {loading ? (
             <div className="text-center text-slate-500 py-12 flex flex-col items-center gap-2">
               <div className="spinner-blue"></div>
-              <span>Loading audit trail events...</span>
+              <span>Loading audit logs...</span>
             </div>
           ) : eventGroups.length === 0 ? (
             <div className="text-center text-slate-500 py-12 bg-slate-50 rounded-xl border border-dashed border-slate-200">
               <ShieldCheck size={32} className="mx-auto text-slate-400 mb-2" />
-              <p className="font-semibold text-slate-700">No Field Audit Events Recorded</p>
+              <p className="font-semibold text-slate-700">No Audit Logs Yet</p>
               <p className="text-xs text-slate-400 mt-1">Changes made to complaint fields will appear grouped here.</p>
             </div>
           ) : (
