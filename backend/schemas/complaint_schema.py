@@ -34,6 +34,13 @@ class ChatResponse(BaseModel):
     assistant_message: str
     tool_used: str
     detected_defects: Optional[List[str]] = []
+    requires_approval: bool = False
+    approval_status: Optional[str] = None
+
+
+class ApprovalRequest(BaseModel):
+    approved: bool = True
+    notes: Optional[str] = ""
 
 class ChatMessageRead(BaseModel):
     id: int

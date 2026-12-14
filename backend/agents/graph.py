@@ -1,6 +1,7 @@
 from langgraph.graph import StateGraph, END
 from langgraph.types import RetryPolicy
 from agents.state import ComplaintAgentState
+from agents.checkpointer import get_checkpointer
 from agents.nodes.intent_router import intent_router_node
 from agents.nodes.log_complaint_tool import log_complaint_tool_node
 from agents.nodes.edit_complaint_tool import edit_complaint_tool_node
@@ -8,6 +9,7 @@ from agents.nodes.document_extraction_tool import document_extraction_tool_node
 from agents.nodes.general_qa_node import general_qa_node
 from agents.nodes.risk_assessment_node import risk_assessment_node
 from agents.nodes.response_formatter import response_formatter_node
+from agents.nodes.human_approval_node import human_approval_node
 
 # Automatic retry policy for transient errors on LLM-backed nodes
 LLM_RETRY_POLICY = RetryPolicy(max_attempts=2, backoff_factor=2.0)
@@ -32,6 +34,16 @@ def route_after_edit(state: ComplaintAgentState) -> str:
     return "risk_assessment_node"
 
 
+def route_after_formatter(state: ComplaintAgentState) -> str:
+    """Pause for Human-in-the-Loop QA Manager / Doctor approval when severity is Critical."""
+    if state.get("error"):
+        return END
+    risk = state.get("risk_assessment", {}) or {}
+    if risk.get("severity") == "Critical":
+        return "human_approval_node"
+    return END
+
+
 # Create State Graph
 workflow = StateGraph(ComplaintAgentState)
 
@@ -43,6 +55,7 @@ workflow.add_node("document_extraction_node", document_extraction_tool_node, ret
 workflow.add_node("general_qa_node", general_qa_node, retry_policy=LLM_RETRY_POLICY)
 workflow.add_node("risk_assessment_node", risk_assessment_node, retry_policy=LLM_RETRY_POLICY)
 workflow.add_node("response_formatter_node", response_formatter_node)
+workflow.add_node("human_approval_node", human_approval_node)
 
 workflow.set_entry_point("intent_router")
 
@@ -76,7 +89,28 @@ workflow.add_edge("general_qa_node", END)
 
 # Connect Risk Assessment to Response Formatter
 workflow.add_edge("risk_assessment_node", "response_formatter_node")
-workflow.add_edge("response_formatter_node", END)
 
-# Compile Graph
+# Critical complaints pause at human_approval_node via interrupt()
+workflow.add_conditional_edges(
+    "response_formatter_node",
+    route_after_formatter,
+    {
+        "human_approval_node": "human_approval_node",
+        END: END,
+    },
+)
+workflow.add_edge("human_approval_node", END)
+
+_compiled_graph = None
+
+
+def get_complaint_agent_graph():
+    """Returns the compiled LangGraph workflow bound to the active checkpointer."""
+    global _compiled_graph
+    if _compiled_graph is None:
+        _compiled_graph = workflow.compile(checkpointer=get_checkpointer())
+    return _compiled_graph
+
+
+# Backward-compatible export
 complaint_agent_graph = workflow.compile()

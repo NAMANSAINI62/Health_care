@@ -3,22 +3,30 @@ from functools import lru_cache
 from agents.state import ComplaintAgentState
 from agents.llm import create_structured_chain
 from agents.prompts import LOG_COMPLAINT_SYSTEM
-from agents.schemas import ALLOWED_COMPLAINT_FIELDS, ComplaintFieldsOutput, normalize_output
+from agents.schemas import ALLOWED_COMPLAINT_FIELDS, ComplaintWithRiskOutput, normalize_output
 
 logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
 def _get_log_complaint_chain():
+    combined_system = (
+        f"{LOG_COMPLAINT_SYSTEM.template}\n\n"
+        "ALSO IN THE SAME JSON RESPONSE, include the QMS Risk Assessment keys:\n"
+        "- severity: ONE of ['Minor', 'Major', 'Critical'] (Critical = potential patient harm/contamination/sterility failure; Major = dosage error/packaging defect/discoloration; Minor = minor label/cosmetic)\n"
+        "- suggested_next_action: Concise QMS action item\n"
+        "- initial_risk_assessment: 2-3 sentence technical risk evaluation summary\n"
+        "- likely_root_cause: Technical root cause hypothesis"
+    )
     return create_structured_chain(
-        system_prompt_str=LOG_COMPLAINT_SYSTEM.template,
+        system_prompt_str=combined_system,
         user_prompt_str="Customer Complaint Message: {user_msg}",
-        output_schema=ComplaintFieldsOutput,
+        output_schema=ComplaintWithRiskOutput,
     )
 
 
 async def log_complaint_tool_node(state: ComplaintAgentState) -> ComplaintAgentState:
-    """Node 2A: Extracts ALL 12 complaint fields explicitly mentioned in user complaint text."""
+    """Node 2A: Extracts ALL 12 complaint fields AND QMS risk assessment in a single LLM call."""
     user_msg = state.get("user_message", "")
     state["tool_used"] = "log_complaint"
 
@@ -26,6 +34,13 @@ async def log_complaint_tool_node(state: ComplaintAgentState) -> ComplaintAgentS
         raw_extracted = await _get_log_complaint_chain().ainvoke({"user_msg": user_msg})
         extracted = normalize_output(raw_extracted)
         cleaned = {k: str(extracted.get(k, "") or "") for k in ALLOWED_COMPLAINT_FIELDS}
+        if extracted.get("severity"):
+            state["risk_assessment"] = {
+                "severity": str(extracted.get("severity", "Major")),
+                "suggested_next_action": str(extracted.get("suggested_next_action") or "Route to QA Investigation"),
+                "initial_risk_assessment": str(extracted.get("initial_risk_assessment") or "Potential impact on finished product quality. Investigation initiated."),
+                "likely_root_cause": str(extracted.get("likely_root_cause") or "Possible primary packaging seal defect or environment exposure."),
+            }
     except Exception as e:
         logger.error(f"log_complaint_tool LLM failed, saving raw description fallback: {e}")
         cleaned = {k: "" for k in ALLOWED_COMPLAINT_FIELDS}

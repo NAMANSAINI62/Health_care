@@ -7,11 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from database.connection import get_db
-from database.models import Complaint, ComplaintChatMessage, ComplaintFieldAudit
+from database.models import Complaint, ComplaintChatMessage, ComplaintFieldAudit, User
 from schemas.complaint_schema import (
-    ChatRequest, ChatResponse, ComplaintFormData, RiskAssessmentData
+    ChatRequest, ChatResponse, ComplaintFormData, RiskAssessmentData, ApprovalRequest
 )
-from agents.graph import complaint_agent_graph
+from auth.dependencies import get_current_user
+from langchain_core.messages import HumanMessage
+from langgraph.types import Command
+from agents.graph import get_complaint_agent_graph
 from agents.state import ComplaintAgentState
 from agents.utils.document_processor import process_document_structurally
 
@@ -52,7 +55,8 @@ def complaint_to_dict(c: Complaint) -> dict:
 async def chat_with_copilot(
     req: ChatRequest,
     raw_request: Request,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     # Enforce Rate Limiting
     check_rate_limit(raw_request)
@@ -66,14 +70,23 @@ async def chat_with_copilot(
         complaint_obj = None
 
         if req.complaint_id:
-            stmt = select(Complaint).filter(Complaint.id == req.complaint_id)
+            stmt = select(Complaint).filter(
+                Complaint.id == req.complaint_id,
+                Complaint.user_id == current_user.id,
+            )
             result = await db.execute(stmt)
             complaint_obj = result.scalar_one_or_none()
-            if complaint_obj:
-                existing_fields = complaint_to_dict(complaint_obj)
+            if not complaint_obj:
+                raise HTTPException(status_code=404, detail="Complaint not found")
+            existing_fields = complaint_to_dict(complaint_obj)
+
+        thread_id = f"user_{current_user.id}_complaint_{req.complaint_id or 'new'}"
+        graph = get_complaint_agent_graph()
 
         initial_state = cast(ComplaintAgentState, {
             "complaint_id": req.complaint_id,
+            "user_id": current_user.id,
+            "messages": [HumanMessage(content=req.message)],
             "user_message": req.message,
             "document_text": None,
             "intent": None,
@@ -87,14 +100,20 @@ async def chat_with_copilot(
             "status": "Pending Triage"
         })
 
-        # Run LangGraph pipeline asynchronously (non-blocking)
-        final_state = await complaint_agent_graph.ainvoke(initial_state)
+        # Run LangGraph pipeline asynchronously with Postgres checkpointer
+        final_state = await graph.ainvoke(
+            initial_state,
+            config={"configurable": {"thread_id": thread_id}},
+        )
 
+        is_interrupted = bool(final_state.get("__interrupt__"))
         merged = final_state.get("merged_fields", {})
         risk = final_state.get("risk_assessment", {})
         tool_used = final_state.get("tool_used", "log_complaint")
         assistant_msg = final_state.get("assistant_message", "Complaint processed.")
-        status = final_state.get("status", "Pending Triage")
+        status = "Awaiting QA Approval" if is_interrupted else final_state.get("status", "Pending Triage")
+        if is_interrupted:
+            assistant_msg += " ⚠️ Critical severity detected — QA Manager / Doctor approval is required before finalizing."
         changed = final_state.get("changed_fields", {})
 
         # General Q&A: do not create blank complaints or overwrite existing risk/fields
@@ -126,9 +145,10 @@ async def chat_with_copilot(
                 tool_used=tool_used,
             )
 
-        # Database Persistence
-        if not complaint_obj:
+        # Database Persistence: always create a new record for log_complaint so previous complaints are never overwritten
+        if not complaint_obj or tool_used == "log_complaint":
             complaint_obj = Complaint(
+                user_id=current_user.id,
                 complaint_source=merged.get("complaint_source"),
                 customer_name=merged.get("customer_name"),
                 product_name=merged.get("product_name"),
@@ -192,7 +212,9 @@ async def chat_with_copilot(
             risk_assessment=risk_obj,
             status=str(complaint_obj.status),
             assistant_message=assistant_msg,
-            tool_used=tool_used
+            tool_used=tool_used,
+            requires_approval=is_interrupted,
+            approval_status="pending" if is_interrupted else None,
         )
 
     except HTTPException:
@@ -207,7 +229,8 @@ async def upload_document(
     raw_request: Request,
     file: UploadFile = File(...),
     complaint_id: Optional[str] = Form(None),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     check_rate_limit(raw_request)
 
@@ -248,18 +271,27 @@ async def upload_document(
         existing_fields = {}
         complaint_obj = None
         if parsed_cid:
-            stmt = select(Complaint).filter(Complaint.id == parsed_cid)
+            stmt = select(Complaint).filter(
+                Complaint.id == parsed_cid,
+                Complaint.user_id == current_user.id,
+            )
             result = await db.execute(stmt)
             complaint_obj = result.scalar_one_or_none()
-            if complaint_obj:
-                existing_fields = complaint_to_dict(complaint_obj)
+            if not complaint_obj:
+                raise HTTPException(status_code=404, detail="Complaint not found")
+            existing_fields = complaint_to_dict(complaint_obj)
 
         # Structure based chunking & local embeddings
         processed_doc = process_document_structurally(extracted_text)
         structural_chunks = processed_doc.get("structural_chunks", [])
 
+        thread_id = f"user_{current_user.id}_complaint_{parsed_cid or 'new'}"
+        graph = get_complaint_agent_graph()
+
         initial_state = cast(ComplaintAgentState, {
             "complaint_id": parsed_cid,
+            "user_id": current_user.id,
+            "messages": [HumanMessage(content=f"Uploaded file: {filename}")],
             "user_message": f"Extract complaint details from document: {filename}",
             "document_text": extracted_text,
             "structural_chunks": structural_chunks,
@@ -274,17 +306,24 @@ async def upload_document(
             "status": "Pending Triage"
         })
 
-        final_state = await complaint_agent_graph.ainvoke(initial_state)
+        final_state = await graph.ainvoke(
+            initial_state,
+            config={"configurable": {"thread_id": thread_id}},
+        )
 
+        is_interrupted = bool(final_state.get("__interrupt__"))
         merged = final_state.get("merged_fields", {})
         risk = final_state.get("risk_assessment", {})
         tool_used = "document_extraction"
         assistant_msg = final_state.get("assistant_message", f"Extracted details from {filename}.")
-        status = final_state.get("status", "Pending Triage")
+        status = "Awaiting QA Approval" if is_interrupted else final_state.get("status", "Pending Triage")
+        if is_interrupted:
+            assistant_msg += " ⚠️ Critical severity detected — QA Manager / Doctor approval is required before finalizing."
         changed = final_state.get("changed_fields", {})
 
         if not complaint_obj:
             complaint_obj = Complaint(
+                user_id=current_user.id,
                 complaint_source=merged.get("complaint_source"),
                 customer_name=merged.get("customer_name"),
                 product_name=merged.get("product_name"),
@@ -345,7 +384,9 @@ async def upload_document(
             risk_assessment=risk_obj,
             status=str(complaint_obj.status),
             assistant_message=assistant_msg,
-            tool_used=tool_used
+            tool_used=tool_used,
+            requires_approval=is_interrupted,
+            approval_status="pending" if is_interrupted else None,
         )
 
     except HTTPException:
@@ -353,4 +394,78 @@ async def upload_document(
     except Exception as e:
         logger.error(f"Error handling file upload request: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server error processing uploaded file.")
+
+
+@router.post("/{complaint_id}/approve", response_model=ChatResponse)
+async def approve_critical_complaint(
+    complaint_id: int,
+    req: ApprovalRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Resumes an interrupted Critical complaint after QA Manager / Doctor approval or rejection."""
+    stmt = select(Complaint).filter(
+        Complaint.id == complaint_id,
+        Complaint.user_id == current_user.id,
+    )
+    result = await db.execute(stmt)
+    complaint_obj = result.scalar_one_or_none()
+    if not complaint_obj:
+        raise HTTPException(status_code=404, detail="Complaint not found")
+
+    old_status = str(complaint_obj.status or "Awaiting QA Approval")
+    new_status = "QA Approved" if req.approved else "Pending QA Review"
+    decision_label = "approved" if req.approved else "rejected"
+
+    graph = get_complaint_agent_graph()
+    for tid in (f"user_{current_user.id}_complaint_{complaint_id}", f"user_{current_user.id}_complaint_new"):
+        try:
+            resumed = await graph.ainvoke(
+                Command(resume={"approved": req.approved, "reviewer": current_user.username}),
+                config={"configurable": {"thread_id": tid}},
+            )
+            if resumed and resumed.get("approval_status"):
+                new_status = resumed.get("status", new_status)
+                break
+        except Exception:
+            continue
+
+    complaint_obj.status = new_status
+    notes_suffix = f" Notes: {req.notes.strip()}" if req.notes and req.notes.strip() else ""
+    assistant_msg = (
+        f"Critical complaint {decision_label} by {current_user.username}. "
+        f"Status updated to '{new_status}'.{notes_suffix}"
+    )
+
+    db.add(ComplaintChatMessage(
+        complaint_id=complaint_id,
+        role="assistant",
+        content=assistant_msg,
+        tool_used="human_approval",
+    ))
+    db.add(ComplaintFieldAudit(
+        complaint_id=complaint_id,
+        field_name="status",
+        old_value=old_status,
+        new_value=new_status,
+        changed_by=current_user.username,
+    ))
+    await db.commit()
+
+    existing_fields = complaint_to_dict(complaint_obj)
+    return ChatResponse(
+        complaint_id=complaint_id,
+        form_data=ComplaintFormData(**existing_fields),
+        risk_assessment=RiskAssessmentData(
+            severity=str(complaint_obj.severity or "Critical"),
+            suggested_next_action=str(complaint_obj.suggested_next_action or ""),
+            initial_risk_assessment=str(complaint_obj.initial_risk_assessment or ""),
+            likely_root_cause=str(complaint_obj.likely_root_cause or ""),
+        ),
+        status=new_status,
+        assistant_message=assistant_msg,
+        tool_used="human_approval",
+        requires_approval=False,
+        approval_status=decision_label,
+    )
 

@@ -5,12 +5,14 @@ import uvicorn
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 # Allow running as `python backend/main.py` from project root
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 from database.connection import init_db_tables
+from agents.checkpointer import init_checkpointer, close_checkpointer
 from routes import complaints, chat
 from routes.auth_routes import router as auth_router
 from limiter import limiter
@@ -20,9 +22,11 @@ from slowapi.errors import RateLimitExceeded
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: ensure all DB tables (users, complaints, etc.) exist
+    # Startup: ensure all DB tables (users, complaints, etc.) and LangGraph checkpointer exist
     await init_db_tables()
+    await init_checkpointer()
     yield
+    await close_checkpointer()
 
 from fastapi.responses import JSONResponse
 
@@ -64,6 +68,7 @@ _default_origins = [
 _env_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
 _all_origins = list(dict.fromkeys(_env_origins + _default_origins))  # deduplicate, env first
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_all_origins,

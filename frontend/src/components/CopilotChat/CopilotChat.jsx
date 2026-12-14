@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Bot, Send, Paperclip, Loader2, Cpu, Sparkles } from 'lucide-react';
 import { addMessage, setIsLoading, setCurrentTool } from '../../redux/chatSlice';
 import { setComplaintState, setLastUpdatedFields } from '../../redux/complaintSlice';
-import { sendChatMessage, uploadDocumentFile } from '../../api/complaintsApi';
+import { sendChatMessage, uploadDocumentFile, approveComplaint } from '../../api/complaintsApi';
 
 export const CopilotChat = () => {
   const [inputText, setInputText] = useState('');
@@ -12,7 +12,31 @@ export const CopilotChat = () => {
 
   const dispatch = useDispatch();
   const { messages, isLoading } = useSelector((state) => state.chat);
-  const { complaintId } = useSelector((state) => state.complaint);
+  const { complaintId, status: complaintStatus } = useSelector((state) => state.complaint);
+
+  const handleApproval = async (approved) => {
+    if (!complaintId || isLoading) return;
+    dispatch(setIsLoading(true));
+    try {
+      const response = await approveComplaint(complaintId, approved);
+      dispatch(setComplaintState({
+        complaint_id: response.complaint_id,
+        form_data: response.form_data,
+        risk_assessment: response.risk_assessment,
+        status: response.status,
+      }));
+      dispatch(addMessage({
+        id: Date.now().toString(),
+        role: 'assistant',
+        content: response.assistant_message,
+        tool_used: response.tool_used,
+      }));
+    } catch (err) {
+      console.error('Approval error:', err);
+    } finally {
+      dispatch(setIsLoading(false));
+    }
+  };
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -208,6 +232,41 @@ export const CopilotChat = () => {
         )}
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Human-in-the-Loop QA Manager / Doctor Approval Banner for Critical Complaints */}
+      {complaintStatus === 'Awaiting QA Approval' && complaintId && (
+        <div style={{
+          margin: '0 16px 10px',
+          padding: '10px 14px',
+          borderRadius: '10px',
+          background: '#fef2f2',
+          border: '1px solid #fecaca',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '10px',
+          fontSize: '0.82rem',
+          color: '#991b1b'
+        }}>
+          <span><strong>Critical QA Approval Required:</strong> Review before finalizing.</span>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              onClick={() => handleApproval(true)}
+              disabled={isLoading}
+              style={{ padding: '5px 12px', borderRadius: '6px', background: '#16a34a', color: '#fff', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+            >
+              Approve
+            </button>
+            <button
+              onClick={() => handleApproval(false)}
+              disabled={isLoading}
+              style={{ padding: '5px 12px', borderRadius: '6px', background: '#dc2626', color: '#fff', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+            >
+              Reject
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Quick Action Prompt Chips */}
       <div className="quick-chips-row">

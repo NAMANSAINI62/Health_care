@@ -52,6 +52,14 @@ class RiskAssessmentOutput(BaseModel):
     likely_root_cause: str = "Possible primary packaging seal defect or environment exposure."
 
 
+class ComplaintWithRiskOutput(ComplaintFieldsOutput):
+    """Combined single-call schema returning both 12 QMS fields and Risk Assessment."""
+    severity: Literal["Minor", "Major", "Critical"] = "Major"
+    suggested_next_action: str = "Route to QA Investigation"
+    initial_risk_assessment: str = "Potential impact on finished product quality. Investigation initiated."
+    likely_root_cause: str = "Possible primary packaging seal defect or environment exposure."
+
+
 def normalize_output(result: Any) -> Dict[str, Any]:
     """Converts either a Pydantic BaseModel or a raw dict into a plain dict."""
     if isinstance(result, BaseModel):

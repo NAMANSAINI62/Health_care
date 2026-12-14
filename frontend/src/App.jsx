@@ -1,19 +1,21 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import Header from './components/Header/Header';
 import ComplaintForm from './components/ComplaintForm/ComplaintForm';
 import RiskAssessmentPanel from './components/RiskAssessmentPanel/RiskAssessmentPanel';
-
 import CopilotChat from './components/CopilotChat/CopilotChat';
-import AuditLogModal from './components/AuditLogModal/AuditLogModal';
-import AuthScreen from './components/AuthScreen/AuthScreen';
 import { resetForm, setComplaintState } from './redux/complaintSlice';
 import { clearChat, setMessages } from './redux/chatSlice';
 import { setUser, logout } from './redux/authSlice';
-import { fetchComplaintById, fetchCurrentUser } from './api/complaintsApi';
+import { fetchComplaintById, fetchComplaints, fetchCurrentUser } from './api/complaintsApi';
+
+const AuditLogModal = lazy(() => import('./components/AuditLogModal/AuditLogModal'));
+const ComplaintsListModal = lazy(() => import('./components/ComplaintsListModal/ComplaintsListModal'));
+const AuthScreen = lazy(() => import('./components/AuthScreen/AuthScreen'));
 
 function App() {
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
+  const [isComplaintsListOpen, setIsComplaintsListOpen] = useState(false);
   const [rightPanelWidth, setRightPanelWidth] = useState(480);
   const [isResizing, setIsResizing] = useState(false);
   
@@ -66,11 +68,20 @@ function App() {
   }, [dispatch]);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     const savedId = complaintId || sessionStorage.getItem('active_complaint_id');
     if (savedId) {
       loadFullComplaint(parseInt(savedId, 10));
+    } else {
+      fetchComplaints()
+        .then((list) => {
+          if (Array.isArray(list) && list.length > 0) {
+            loadFullComplaint(list[0].id);
+          }
+        })
+        .catch((err) => console.error('Error loading user complaints:', err));
     }
-  }, [complaintId, loadFullComplaint]);
+  }, [isAuthenticated, complaintId, loadFullComplaint]);
 
   // Check and verify existing user session with HttpOnly cookie
   useEffect(() => {
@@ -154,7 +165,11 @@ function App() {
 
   // 2. Unauthenticated: Render ONLY the full-screen AuthScreen (dashboard & chat board are blocked)
   if (!isAuthenticated) {
-    return <AuthScreen />;
+    return (
+      <Suspense fallback={null}>
+        <AuthScreen />
+      </Suspense>
+    );
   }
 
   // 3. Authenticated: Render the full application
@@ -164,6 +179,7 @@ function App() {
         complaintId={complaintId}
         onNewComplaint={handleNewComplaint}
         onOpenAuditModal={() => setIsAuditModalOpen(true)}
+        onOpenComplaintsList={() => setIsComplaintsListOpen(true)}
       />
 
       <main className="main-layout-resizable">
@@ -185,11 +201,24 @@ function App() {
         </div>
       </main>
 
-      <AuditLogModal
-        complaintId={complaintId}
-        isOpen={isAuditModalOpen}
-        onClose={() => setIsAuditModalOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {isAuditModalOpen && (
+          <AuditLogModal
+            complaintId={complaintId}
+            isOpen={isAuditModalOpen}
+            onClose={() => setIsAuditModalOpen(false)}
+          />
+        )}
+
+        {isComplaintsListOpen && (
+          <ComplaintsListModal
+            isOpen={isComplaintsListOpen}
+            onClose={() => setIsComplaintsListOpen(false)}
+            activeComplaintId={complaintId}
+            onSelectComplaint={(id) => loadFullComplaint(id)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

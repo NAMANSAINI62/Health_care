@@ -36,10 +36,14 @@ export const logoutUser = async () => {
 };
 
 export const sendChatMessage = async (complaintId, message) => {
-  const response = await api.post('/api/complaints/chat', {
-    complaint_id: complaintId,
-    message: message,
-  });
+  const response = await api.post(
+    '/api/complaints/chat',
+    {
+      complaint_id: complaintId,
+      message: message,
+    },
+    { timeout: 60000 }
+  );
   return response.data;
 };
 
@@ -51,6 +55,7 @@ export const uploadDocumentFile = async (file, complaintId) => {
   }
 
   const response = await api.post('/api/complaints/upload', formData, {
+    timeout: 60000,
     headers: {
       'Content-Type': 'multipart/form-data',
     },
@@ -71,6 +76,11 @@ export const fetchComplaintById = async (id) => {
 
 export const fetchComplaintAudit = async (id) => {
   const response = await api.get(`/api/complaints/${id}/audit`);
+  return response.data;
+};
+
+export const approveComplaint = async (id, approved = true, notes = '') => {
+  const response = await api.post(`/api/complaints/${id}/approve`, { approved, notes });
   return response.data;
 };
 

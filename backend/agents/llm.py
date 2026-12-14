@@ -124,8 +124,3 @@ def create_lcel_json_chain(system_prompt_str: str, user_prompt_str: str) -> Runn
 def create_text_chain(system_prompt_str: str, user_prompt_str: str) -> Runnable:
     prompt = _build_guarded_prompt(system_prompt_str, user_prompt_str, json_only=False)
     return prompt | get_llm_model() | StrOutputParser()
-
-
-def call_llm_json(prompt: str, system_prompt: str, model: Optional[str] = None) -> Dict[str, Any]:
-    chain = create_lcel_json_chain(system_prompt, "{user_prompt}")
-    return chain.invoke({"user_prompt": prompt})

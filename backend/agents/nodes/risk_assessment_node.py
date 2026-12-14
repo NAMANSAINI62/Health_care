@@ -49,38 +49,49 @@ def _deterministic_risk_fallback(fields: Dict[str, Any]) -> Dict[str, str]:
 
 
 async def risk_assessment_node(state: ComplaintAgentState) -> ComplaintAgentState:
-    """Node 3: Shared reasoning step evaluating full current complaint fields to calculate Severity, Suggested Action, Narrative, and Likely Root Cause."""
+    """Node 3: Evaluates or validates QMS Risk Assessment (reuses single-call risk if already computed)."""
     fields = state.get("merged_fields", {}) or {}
+    precomputed = state.get("risk_assessment") or {}
 
-    try:
-        raw_risk = await _get_risk_assessment_chain().ainvoke(
-            {"fields": json.dumps(fields, indent=2)}
-        )
-        risk_res = normalize_output(raw_risk)
-
-        raw_sev = str(risk_res.get("severity", "Major") or "Major").strip().lower()
+    if precomputed.get("severity") and precomputed.get("initial_risk_assessment"):
+        raw_sev = str(precomputed.get("severity", "Major")).strip().lower()
         normalized_sev = VALID_SEVERITIES.get(raw_sev, "Major")
-
         cleaned_risk = {
             "severity": normalized_sev,
-            "suggested_next_action": str(
-                risk_res.get("suggested_next_action") or "Route to QA Investigation"
-            ),
-            "initial_risk_assessment": str(
-                risk_res.get("initial_risk_assessment")
-                or "Potential impact on finished product quality. Investigation initiated."
-            ),
-            "likely_root_cause": str(
-                risk_res.get("likely_root_cause")
-                or "Possible primary packaging seal defect or environment exposure."
-            ),
+            "suggested_next_action": str(precomputed.get("suggested_next_action") or "Route to QA Investigation"),
+            "initial_risk_assessment": str(precomputed.get("initial_risk_assessment") or ""),
+            "likely_root_cause": str(precomputed.get("likely_root_cause") or ""),
         }
-    except Exception as e:
-        logger.error(f"risk_assessment_node LLM failed, using deterministic safety fallback: {e}")
-        cleaned_risk = _deterministic_risk_fallback(fields)
-        normalized_sev = cleaned_risk["severity"]
-        if not state.get("failed_node"):
-            state["failed_node"] = "risk_assessment_node"
+    else:
+        try:
+            raw_risk = await _get_risk_assessment_chain().ainvoke(
+                {"fields": json.dumps(fields, indent=2)}
+            )
+            risk_res = normalize_output(raw_risk)
+
+            raw_sev = str(risk_res.get("severity", "Major") or "Major").strip().lower()
+            normalized_sev = VALID_SEVERITIES.get(raw_sev, "Major")
+
+            cleaned_risk = {
+                "severity": normalized_sev,
+                "suggested_next_action": str(
+                    risk_res.get("suggested_next_action") or "Route to QA Investigation"
+                ),
+                "initial_risk_assessment": str(
+                    risk_res.get("initial_risk_assessment")
+                    or "Potential impact on finished product quality. Investigation initiated."
+                ),
+                "likely_root_cause": str(
+                    risk_res.get("likely_root_cause")
+                    or "Possible primary packaging seal defect or environment exposure."
+                ),
+            }
+        except Exception as e:
+            logger.error(f"risk_assessment_node LLM failed, using deterministic safety fallback: {e}")
+            cleaned_risk = _deterministic_risk_fallback(fields)
+            normalized_sev = cleaned_risk["severity"]
+            if not state.get("failed_node"):
+                state["failed_node"] = "risk_assessment_node"
 
     state["risk_assessment"] = cleaned_risk
 

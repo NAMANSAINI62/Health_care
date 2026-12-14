@@ -1,10 +1,14 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey, func
+from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey, Index, func
 from database.connection import Base
 
 class Complaint(Base):
     __tablename__ = "complaints"
+    __table_args__ = (
+        Index("idx_complaints_user_updated", "user_id", "updated_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     complaint_source = Column(String(50), nullable=True)
     customer_name = Column(String(255), nullable=True)
     product_name = Column(String(255), nullable=True)

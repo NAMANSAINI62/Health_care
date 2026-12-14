@@ -17,7 +17,11 @@ def get_engine(url: str):
         url,
         echo=False,
         future=True,
-        connect_args={"statement_cache_size": 0}
+        pool_size=10,
+        max_overflow=20,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        connect_args={"statement_cache_size": 0},
     )
 
 engine = get_engine(database_url)
@@ -25,9 +29,25 @@ AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_co
 
 async def init_db_tables():
     """Initializes tables on PostgreSQL database."""
+    from sqlalchemy import text
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            await conn.execute(
+                text(
+                    "ALTER TABLE complaints "
+                    "ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE"
+                )
+            )
+            await conn.execute(
+                text("CREATE INDEX IF NOT EXISTS idx_complaints_user_updated ON complaints (user_id, updated_at DESC)")
+            )
+            await conn.execute(
+                text("CREATE INDEX IF NOT EXISTS idx_chat_complaint_created ON complaint_chat_messages (complaint_id, created_at ASC)")
+            )
+            await conn.execute(
+                text("CREATE INDEX IF NOT EXISTS idx_audit_complaint_changed ON complaint_field_audit (complaint_id, changed_at DESC)")
+            )
         logger.info("PostgreSQL database connected and tables initialized.")
     except Exception as e:
         logger.warning(f"Could not connect to database on startup ({e}). Will retry on incoming requests.")

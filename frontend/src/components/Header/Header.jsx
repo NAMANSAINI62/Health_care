@@ -1,13 +1,14 @@
 import React from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { ShieldCheck, PlusCircle, History, LogOut, User } from 'lucide-react';
+import { ShieldCheck, PlusCircle, History, LogOut, User, FolderOpen } from 'lucide-react';
 import { logout } from '../../redux/authSlice';
 import { logoutUser } from '../../api/complaintsApi';
 
 export const Header = ({ 
   complaintId, 
   onNewComplaint, 
-  onOpenAuditModal
+  onOpenAuditModal,
+  onOpenComplaintsList
 }) => {
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
@@ -39,6 +40,10 @@ export const Header = ({
             </button>
           </>
         )}
+
+        <button className="btn-pill-secondary" onClick={onOpenComplaintsList}>
+          <FolderOpen size={14} /> My Complaints
+        </button>
 
         <button className="btn-pill-primary" onClick={onNewComplaint}>
           <PlusCircle size={15} /> New Complaint

@@ -42,6 +42,19 @@ async def intent_router_node(state: ComplaintAgentState) -> ComplaintAgentState:
         state["intent"] = "document_extraction"
         return state
 
+    # Fast deterministic routing for obvious cases (saves 1 LLM call)
+    lowered = user_msg.strip().lower()
+    words = lowered.split()
+    if lowered in GREETING_KEYWORDS or (len(words) <= 4 and any(lowered.startswith(g) for g in GREETING_KEYWORDS)):
+        state["intent"] = "general_qa"
+        return state
+    if not complaint_id and len(words) >= 6 and not lowered.endswith("?"):
+        state["intent"] = "log_complaint"
+        return state
+    if complaint_id and any(k in lowered for k in UPDATE_KEYWORDS):
+        state["intent"] = "edit_complaint"
+        return state
+
     try:
         raw_result = await _get_intent_router_chain().ainvoke(
             {"complaint_id": complaint_id, "user_msg": user_msg}
