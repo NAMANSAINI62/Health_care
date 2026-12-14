@@ -1,3 +1,4 @@
+import React from 'react';
 import { useSelector } from 'react-redux';
 import { FileText } from 'lucide-react';
 
@@ -63,4 +64,4 @@ export const ComplaintForm = () => {
   );
 };
 
-export default ComplaintForm;
+export default React.memo(ComplaintForm);

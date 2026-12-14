@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Dict, Any
 from agents.state import ComplaintAgentState
 from agents.llm import create_structured_chain
-from agents.prompts import RISK_ASSESSMENT_SYSTEM
+from agents.prompts import RISK_ASSESSMENT_SYSTEM, RISK_ASSESSMENT_USER
 from agents.schemas import RiskAssessmentOutput, normalize_output
 
 logger = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ CRITICAL_SAFETY_KEYWORDS = (
 def _get_risk_assessment_chain():
     return create_structured_chain(
         system_prompt_str=RISK_ASSESSMENT_SYSTEM.template,
-        user_prompt_str="Complaint Form Details:\n{fields}",
+        user_prompt_str=RISK_ASSESSMENT_USER.template,
         output_schema=RiskAssessmentOutput,
     )
 

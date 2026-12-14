@@ -2,8 +2,11 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-env_path = Path(__file__).resolve().parent / ".env"
-load_dotenv(dotenv_path=env_path)
+root_env_path = Path(__file__).resolve().parent.parent / ".env"
+local_env_path = Path(__file__).resolve().parent / ".env"
+load_dotenv(dotenv_path=root_env_path)
+if local_env_path.exists():
+    load_dotenv(dotenv_path=local_env_path, override=True)
 
 class Settings:
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "") or os.getenv("GOOGLE_API_KEY", "")

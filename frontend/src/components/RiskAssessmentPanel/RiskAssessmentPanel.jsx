@@ -67,4 +67,4 @@ export const RiskAssessmentPanel = () => {
   );
 };
 
-export default RiskAssessmentPanel;
+export default React.memo(RiskAssessmentPanel);

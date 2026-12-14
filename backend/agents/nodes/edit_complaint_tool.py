@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Dict, Any
 from agents.state import ComplaintAgentState
 from agents.llm import create_structured_chain
-from agents.prompts import EDIT_COMPLAINT_SYSTEM
+from agents.prompts import EDIT_COMPLAINT_SYSTEM, EDIT_COMPLAINT_USER
 from agents.schemas import ALLOWED_COMPLAINT_FIELDS, EditComplaintOutput, normalize_output
 
 logger = logging.getLogger(__name__)
@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 def _get_edit_complaint_chain():
     return create_structured_chain(
         system_prompt_str=EDIT_COMPLAINT_SYSTEM.template,
-        user_prompt_str="Existing Complaint Fields:\n{existing}\n\nUser Edit Request:\n'{user_msg}'",
+        user_prompt_str=EDIT_COMPLAINT_USER.template,
         output_schema=EditComplaintOutput,
     )
 

@@ -2,7 +2,7 @@ import logging
 from functools import lru_cache
 from agents.state import ComplaintAgentState
 from agents.llm import create_structured_chain
-from agents.prompts import LOG_COMPLAINT_SYSTEM
+from agents.prompts import LOG_COMPLAINT_SYSTEM, LOG_COMPLAINT_USER
 from agents.schemas import ALLOWED_COMPLAINT_FIELDS, ComplaintWithRiskOutput, normalize_output
 
 logger = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ def _get_log_complaint_chain():
     )
     return create_structured_chain(
         system_prompt_str=combined_system,
-        user_prompt_str="Customer Complaint Message: {user_msg}",
+        user_prompt_str=LOG_COMPLAINT_USER.template,
         output_schema=ComplaintWithRiskOutput,
     )
 
@@ -34,7 +34,11 @@ async def log_complaint_tool_node(state: ComplaintAgentState) -> ComplaintAgentS
         raw_extracted = await _get_log_complaint_chain().ainvoke({"user_msg": user_msg})
         extracted = normalize_output(raw_extracted)
         cleaned = {k: str(extracted.get(k, "") or "") for k in ALLOWED_COMPLAINT_FIELDS}
-        if extracted.get("severity"):
+
+        # Guard against silent empty structured output so complaint text is never lost
+        if not cleaned.get("product_name") and not cleaned.get("complaint_description"):
+            cleaned["complaint_description"] = user_msg.strip()
+        elif extracted.get("severity"):
             state["risk_assessment"] = {
                 "severity": str(extracted.get("severity", "Major")),
                 "suggested_next_action": str(extracted.get("suggested_next_action") or "Route to QA Investigation"),

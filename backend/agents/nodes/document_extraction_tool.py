@@ -3,8 +3,8 @@ from functools import lru_cache
 from typing import Dict, Any
 from agents.state import ComplaintAgentState
 from agents.llm import create_structured_chain
-from agents.prompts import DOC_EXTRACTION_SYSTEM
-from agents.schemas import ALLOWED_COMPLAINT_FIELDS, ComplaintFieldsOutput, normalize_output
+from agents.prompts import DOC_EXTRACTION_SYSTEM, DOC_EXTRACTION_USER
+from agents.schemas import ALLOWED_COMPLAINT_FIELDS, ComplaintWithRiskOutput, normalize_output
 from agents.utils.document_processor import process_document_structurally
 
 logger = logging.getLogger(__name__)
@@ -12,10 +12,18 @@ logger = logging.getLogger(__name__)
 
 @lru_cache(maxsize=1)
 def _get_document_extraction_chain():
+    combined_system = (
+        f"{DOC_EXTRACTION_SYSTEM.template}\n\n"
+        "ALSO IN THE SAME JSON RESPONSE, include the QMS Risk Assessment keys:\n"
+        "- severity: ONE of ['Minor', 'Major', 'Critical']\n"
+        "- suggested_next_action: Concise QMS action item\n"
+        "- initial_risk_assessment: 2-3 sentence technical risk evaluation summary\n"
+        "- likely_root_cause: Technical root cause hypothesis"
+    )
     return create_structured_chain(
-        system_prompt_str=DOC_EXTRACTION_SYSTEM.template,
-        user_prompt_str="Document Extracted Text:\n'{doc_text}'",
-        output_schema=ComplaintFieldsOutput,
+        system_prompt_str=combined_system,
+        user_prompt_str=DOC_EXTRACTION_USER.template,
+        output_schema=ComplaintWithRiskOutput,
     )
 
 
@@ -47,6 +55,13 @@ async def document_extraction_tool_node(state: ComplaintAgentState) -> Complaint
         raw_extracted = await _get_document_extraction_chain().ainvoke({"doc_text": formatted_doc_text})
         extracted = normalize_output(raw_extracted)
         cleaned = {k: str(extracted.get(k, "") or "") for k in ALLOWED_COMPLAINT_FIELDS}
+        if extracted.get("severity"):
+            state["risk_assessment"] = {
+                "severity": str(extracted.get("severity", "Major")),
+                "suggested_next_action": str(extracted.get("suggested_next_action") or "Route to QA Investigation"),
+                "initial_risk_assessment": str(extracted.get("initial_risk_assessment") or "Potential impact on finished product quality. Investigation initiated."),
+                "likely_root_cause": str(extracted.get("likely_root_cause") or "Possible primary packaging seal defect or environment exposure."),
+            }
 
         # Merge non-empty extracted fields onto existing fields so uploading to an existing complaint
         # never wipes out previously saved fields and produces accurate audit log diffs.

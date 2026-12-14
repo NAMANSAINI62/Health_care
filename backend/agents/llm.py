@@ -116,11 +116,6 @@ def create_structured_chain(
     return json_fallback
 
 
-def create_lcel_json_chain(system_prompt_str: str, user_prompt_str: str) -> Runnable:
-    prompt = _build_guarded_prompt(system_prompt_str, user_prompt_str, json_only=True)
-    return prompt | get_llm_model() | JsonOutputParser()
-
-
 def create_text_chain(system_prompt_str: str, user_prompt_str: str) -> Runnable:
     prompt = _build_guarded_prompt(system_prompt_str, user_prompt_str, json_only=False)
     return prompt | get_llm_model() | StrOutputParser()
