@@ -119,3 +119,27 @@ def create_structured_chain(
 def create_text_chain(system_prompt_str: str, user_prompt_str: str) -> Runnable:
     prompt = _build_guarded_prompt(system_prompt_str, user_prompt_str, json_only=False)
     return prompt | get_llm_model() | StrOutputParser()
+
+
+def create_tool_calling_chain(
+    system_prompt_str: str,
+    user_prompt_str: str,
+    tools: list,
+) -> Runnable:
+    """Binds LangChain @tool definitions to Groq (primary) and Gemini (fallback) via .bind_tools()."""
+    prompt = _build_guarded_prompt(system_prompt_str, user_prompt_str, json_only=False)
+    groq_llm, gemini_llm = _get_base_clients()
+
+    bound_candidates = []
+    for client in (groq_llm, gemini_llm):
+        if client is not None:
+            try:
+                bound_candidates.append(client.bind_tools(tools))
+            except Exception as e:
+                logger.warning(f"bind_tools failed for {type(client).__name__}: {e}")
+
+    if len(bound_candidates) >= 2:
+        return prompt | bound_candidates[0].with_fallbacks(bound_candidates[1:])
+    if len(bound_candidates) == 1:
+        return prompt | bound_candidates[0]
+    return prompt | get_llm_model()

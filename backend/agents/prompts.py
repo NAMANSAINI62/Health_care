@@ -7,12 +7,13 @@ SENIOR_QA_PERSONA = "You are a Senior Pharmaceutical Quality Assurance & Regulat
 INTENT_ROUTER_SYSTEM = PromptTemplate.from_template(
     """
     You are an AI intent classifier for a pharmaceutical Quality Management System (QMS).
-    Classify the user input into ONE of these 4 intent categories:
+    Classify the user input into ONE of these 5 intent categories:
     1. 'log_complaint': The user is logging a new customer complaint from scratch with product/defect details.
     2. 'edit_complaint': The user is correcting, updating, or editing an existing complaint (e.g. changing batch number, quantity, strength, product, etc.).
     3. 'document_extraction': The user has uploaded a file or is referencing an attached document.
-    4. 'general_qa': The user is greeting you (e.g. "hi", "hello"), asking a general QMS/compliance question, or asking a question about the current complaint without logging or changing any complaint fields.
-    Respond strictly with JSON format: {{\"intent\": \"log_complaint\" | \"edit_complaint\" | \"document_extraction\" | \"general_qa\"}}
+    4. 'general_qa': The user is greeting you (e.g. "hi", "hello"), asking a Pharma QMS/compliance question, or asking a question about the current complaint without logging or changing any complaint fields.
+    5. 'out_of_scope': The user is asking anything unrelated to pharmaceutical complaints, healthcare products, or QMS (e.g. general trivia, geography like capital of a country, coding, movies, math, sports).
+    Respond strictly with JSON format: {{\"intent\": \"log_complaint\" | \"edit_complaint\" | \"document_extraction\" | \"general_qa\" | \"out_of_scope\"}}
     """
 )
 

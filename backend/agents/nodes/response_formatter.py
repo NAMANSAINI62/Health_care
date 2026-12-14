@@ -1,17 +1,20 @@
+from typing import Literal
+from langgraph.graph import END
+from langgraph.types import Command
 from agents.state import ComplaintAgentState
 
 
-async def response_formatter_node(state: ComplaintAgentState) -> ComplaintAgentState:
-    """Node 4: Generates the natural confirmation message describing what fields were extracted/updated, or a clean fallback warning."""
+async def response_formatter_node(
+    state: ComplaintAgentState,
+) -> Command[Literal["human_approval_node", "__end__"]]:
+    """Node 4: Formats confirmation/fallback message and routes Critical complaints to human_approval_node via Command."""
     tool_used = state.get("tool_used", "log_complaint")
-
     if tool_used == "general_qa":
-        return state
+        return Command(goto=END)
 
     error_msg = state.get("error")
     if error_msg:
-        state["assistant_message"] = f"Note: {error_msg}"
-        return state
+        return Command(goto=END, update={"assistant_message": f"Note: {error_msg}"})
 
     changed = state.get("changed_fields", {}) or {}
     merged = state.get("merged_fields", {}) or {}
@@ -20,9 +23,7 @@ async def response_formatter_node(state: ComplaintAgentState) -> ComplaintAgentS
 
     if tool_used == "edit_complaint":
         if changed:
-            items_str = ", ".join(
-                [f"'{k}' to '{v.get('new_value')}'" for k, v in changed.items()]
-            )
+            items_str = ", ".join([f"'{k}' to '{v.get('new_value')}'" for k, v in changed.items()])
             msg = (
                 f"Got it. I have updated the {items_str} in the form while keeping all other fields unchanged. "
                 "I've also updated the Risk Assessment to reflect these changes."
@@ -47,5 +48,5 @@ async def response_formatter_node(state: ComplaintAgentState) -> ComplaintAgentS
     if failed_node == "risk_assessment_node":
         msg += " (AI risk evaluation was temporarily unavailable, so a safety-based fallback triage was applied for manual QA review.)"
 
-    state["assistant_message"] = msg
-    return state
+    next_node = "human_approval_node" if risk.get("severity") == "Critical" else END
+    return Command(goto=next_node, update={"assistant_message": msg})

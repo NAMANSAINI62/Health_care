@@ -23,6 +23,7 @@ class IntentOutput(BaseModel):
         "edit_complaint",
         "document_extraction",
         "general_qa",
+        "out_of_scope",
     ] = "log_complaint"
 
 

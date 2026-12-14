@@ -1,5 +1,4 @@
 import io
-import time
 import logging
 from typing import Optional, Dict, Any, cast
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Request
@@ -14,6 +13,7 @@ from schemas.complaint_schema import (
     ChatRequest, ChatResponse, ComplaintFormData, RiskAssessmentData, ApprovalRequest
 )
 from auth.dependencies import get_current_user
+from limiter import limiter
 from agents.graph import get_complaint_agent_graph
 from agents.state import ComplaintAgentState
 from agents.schemas import ALLOWED_COMPLAINT_FIELDS
@@ -21,21 +21,6 @@ from agents.utils.document_processor import process_document_structurally
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/complaints", tags=["chat"])
-
-# In-Memory IP Rate Limiter (Max 5 requests per minute per IP)
-ip_rate_tracker: Dict[str, list] = {}
-RATE_LIMIT_WINDOW = 60
-RATE_LIMIT_MAX_REQUESTS = 5
-
-
-def check_rate_limit(request: Request):
-    client_ip = request.client.host if request.client else "127.0.0.1"
-    now = time.time()
-    timestamps = [t for t in ip_rate_tracker.get(client_ip, []) if now - t < RATE_LIMIT_WINDOW]
-    if len(timestamps) >= RATE_LIMIT_MAX_REQUESTS:
-        raise HTTPException(status_code=429, detail="Rate limit exceeded. Maximum 5 requests per minute allowed.")
-    timestamps.append(now)
-    ip_rate_tracker[client_ip] = timestamps
 
 
 def complaint_to_dict(c: Complaint) -> dict:
@@ -128,13 +113,13 @@ async def _persist_complaint_result(
 
 
 @router.post("/chat", response_model=ChatResponse)
+@limiter.limit("10/minute")
 async def chat_with_copilot(
+    request: Request,
     req: ChatRequest,
-    raw_request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    check_rate_limit(raw_request)
     if len(req.message) > 5000:
         raise HTTPException(status_code=400, detail="Message exceeds maximum length of 5000 characters.")
 
@@ -205,14 +190,14 @@ async def chat_with_copilot(
 
 
 @router.post("/upload", response_model=ChatResponse)
+@limiter.limit("10/minute")
 async def upload_document(
-    raw_request: Request,
+    request: Request,
     file: UploadFile = File(...),
     complaint_id: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    check_rate_limit(raw_request)
     filename = file.filename or ""
     if not filename.lower().endswith((".pdf", ".txt", ".eml", ".doc", ".docx")):
         raise HTTPException(status_code=400, detail="Invalid file type. Only PDF, TXT, EML, DOC, and DOCX documents are allowed.")

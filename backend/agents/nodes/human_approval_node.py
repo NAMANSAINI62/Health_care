@@ -1,12 +1,13 @@
-from langgraph.types import interrupt
+from typing import Literal
+from langgraph.graph import END
+from langgraph.types import Command, interrupt
 from agents.state import ComplaintAgentState
 
 
-async def human_approval_node(state: ComplaintAgentState) -> ComplaintAgentState:
-    """
-    Node 5 (HITL): Pauses execution via LangGraph interrupt() when severity == 'Critical'
-    so a QA Manager / Doctor can approve or reject before finalizing.
-    """
+async def human_approval_node(
+    state: ComplaintAgentState,
+) -> Command[Literal["__end__"]]:
+    """Node 5 (HITL): Pauses Critical complaints via LangGraph interrupt() until QA Manager / Doctor approves or rejects."""
     risk = state.get("risk_assessment", {}) or {}
     merged = state.get("merged_fields", {}) or {}
 
@@ -22,21 +23,30 @@ async def human_approval_node(state: ComplaintAgentState) -> ComplaintAgentState
     approved = bool(decision.get("approved", True)) if isinstance(decision, dict) else bool(decision)
     reviewer = decision.get("reviewer", "QA Manager") if isinstance(decision, dict) else "QA Manager"
 
-    state["requires_approval"] = False
-    state["approved_by"] = reviewer
-
     if approved:
-        state["approval_status"] = "approved"
-        state["status"] = "QA Approved"
-        state["assistant_message"] = (
-            f"Critical complaint approved by {reviewer}. "
-            "Batch hold / QA investigation workflow is now finalized."
-        )
-    else:
-        state["approval_status"] = "rejected"
-        state["status"] = "Pending QA Review"
-        state["assistant_message"] = (
-            f"Critical complaint escalated/returned by {reviewer} for further investigation."
+        return Command(
+            goto=END,
+            update={
+                "requires_approval": False,
+                "approved_by": reviewer,
+                "approval_status": "approved",
+                "status": "QA Approved",
+                "assistant_message": (
+                    f"Critical complaint approved by {reviewer}. "
+                    "Batch hold / QA investigation workflow is now finalized."
+                ),
+            },
         )
 
-    return state
+    return Command(
+        goto=END,
+        update={
+            "requires_approval": False,
+            "approved_by": reviewer,
+            "approval_status": "rejected",
+            "status": "Pending QA Review",
+            "assistant_message": (
+                f"Critical complaint escalated/returned by {reviewer} for further investigation."
+            ),
+        },
+    )
