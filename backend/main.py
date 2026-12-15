@@ -11,9 +11,9 @@ BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
-from database.connection import init_db_tables
+from database.connection import init_db_tables, seed_default_qa_manager
 from agents.checkpointer import init_checkpointer, close_checkpointer
-from routes import complaints, chat
+from routes import complaints, chat, admin_routes
 from routes.auth_routes import router as auth_router
 from limiter import limiter
 from slowapi import _rate_limit_exceeded_handler
@@ -22,8 +22,9 @@ from slowapi.errors import RateLimitExceeded
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: ensure all DB tables (users, complaints, etc.) and LangGraph checkpointer exist
+    # Startup: ensure DB tables, default QA Manager seed, and LangGraph checkpointer exist
     await init_db_tables()
+    await seed_default_qa_manager()
     await init_checkpointer()
     yield
     await close_checkpointer()
@@ -80,6 +81,7 @@ app.add_middleware(
 app.include_router(complaints.router)
 app.include_router(chat.router)
 app.include_router(auth_router)
+app.include_router(admin_routes.router)
 
 
 @app.get("/health")

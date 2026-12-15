@@ -15,6 +15,7 @@ class ComplaintFormData(BaseModel):
     complaint_description: Optional[str] = ""
     originating_site_block: Optional[str] = ""
     impacted_npm: Optional[str] = ""
+    extra_fields: Optional[Dict[str, Any]] = {}
 
 class RiskAssessmentData(BaseModel):
     severity: Optional[str] = "Minor"
@@ -79,6 +80,7 @@ class ComplaintRead(BaseModel):
     complaint_description: Optional[str] = ""
     originating_site_block: Optional[str] = ""
     impacted_npm: Optional[str] = ""
+    extra_fields: Optional[Dict[str, Any]] = {}
     status: str
     severity: Optional[str] = ""
     suggested_next_action: Optional[str] = ""

@@ -33,13 +33,16 @@ async def get_current_user(
     if payload is None:
         raise credentials_exception
 
-    # it extract username from token
+    # Prioritize unique user_id from JWT payload (multiple accounts can share a username)
+    user_id = payload.get("id")
     username: str | None = payload.get("sub")
-    if username is None:
+    if user_id is not None:
+        query = select(User).where(User.id == int(user_id))
+    elif username is not None:
+        query = select(User).where(User.username == username)
+    else:
         raise credentials_exception
 
-    # it is basically used to query the database for the username
-    query = select(User).where(User.username == username)
     result = await db.execute(query)
     user = result.scalars().first()
 
@@ -53,3 +56,13 @@ async def get_current_user(
         )
 
     return user
+
+
+async def require_qa_manager(current_user: User = Depends(get_current_user)) -> User:
+    """Strict RBAC guard: allows only qa_manager or admin roles; normal users receive 403 Forbidden."""
+    if getattr(current_user, "role", "user") not in ("qa_manager", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. QA Manager or Admin privileges required."
+        )
+    return current_user

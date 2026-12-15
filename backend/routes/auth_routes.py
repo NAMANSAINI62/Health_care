@@ -31,6 +31,7 @@ class UserProfileResponse(BaseModel):
     id: int
     username: str
     email: str
+    role: str = "user"
     is_active: bool
 
 class TokenResponse(BaseModel):
@@ -44,14 +45,14 @@ async def register(request: Request, req: SignupRequest, response: Response, db:
     clean_username = req.username.strip()
     clean_email = req.email.strip().lower()
 
-    # Check if username or email already exists (generic to prevent enumeration)
-    stmt = select(User).where((User.username == clean_username) | (User.email == clean_email))
+    # Check if email already exists (multiple accounts may share the same username; only email must be unique)
+    stmt = select(User).where(User.email == clean_email)
     result = await db.execute(stmt)
     existing = result.scalars().first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Username or email is already registered. Please sign in or choose another."
+            detail="This email address is already registered. Please sign in or use a different email."
         )
 
     new_user = User(
@@ -78,11 +79,22 @@ async def register(request: Request, req: SignupRequest, response: Response, db:
 @limiter.limit("5/minute")
 async def login(request: Request, req: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
     clean_ident = req.username.strip()
-    
-    # Look up by username or email
-    stmt = select(User).where((User.username == clean_ident) | (User.email == clean_ident.lower()))
+
+    # Primary lookup by unique email; fallback to username only if unique
+    stmt = select(User).where(User.email == clean_ident.lower())
     result = await db.execute(stmt)
     user = result.scalars().first()
+
+    if not user and "@" not in clean_ident:
+        u_res = await db.execute(select(User).where(User.username == clean_ident))
+        matches = u_res.scalars().all()
+        if len(matches) == 1:
+            user = matches[0]
+        elif len(matches) > 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Multiple accounts share this username. Please sign in with your unique Email address."
+            )
 
     if not user or not verify_password(req.password, str(user.hashed_password)):
         raise HTTPException(
@@ -124,6 +136,7 @@ async def login(request: Request, req: LoginRequest, response: Response, db: Asy
             "id": user.id,
             "username": user.username,
             "email": user.email,
+            "role": getattr(user, "role", "user") or "user",
             "is_active": user.is_active
         }
     }
@@ -134,6 +147,7 @@ async def get_current_user_profile(current_user: User = Depends(get_current_user
         "id": current_user.id,
         "username": current_user.username,
         "email": current_user.email,
+        "role": getattr(current_user, "role", "user") or "user",
         "is_active": current_user.is_active
     }
 

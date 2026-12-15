@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey, Index, func
+from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey, Index, JSON, func
 from database.connection import Base
 
 class Complaint(Base):
@@ -21,6 +21,7 @@ class Complaint(Base):
     complaint_description = Column(Text, nullable=True)
     originating_site_block = Column(String(150), nullable=True)
     impacted_npm = Column(String(255), nullable=True)
+    extra_fields = Column(JSON, nullable=True, default=dict)
     status = Column(String(50), default="Pending Triage")
     severity = Column(String(50), nullable=True)
     suggested_next_action = Column(String(255), nullable=True)
@@ -55,8 +56,8 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
-    username = Column(String(100), index=True, nullable=False, unique=True)
-    email = Column(String(100), unique=True, nullable=False)
+    username = Column(String(100), index=True, nullable=False)
+    email = Column(String(100), unique=True, index=True, nullable=False)
     hashed_password = Column(String(255), nullable=False)
     role = Column(String(50), nullable=False, default="user")
     is_active = Column(Boolean, default=True)
