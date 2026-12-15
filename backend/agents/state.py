@@ -10,6 +10,8 @@ class ComplaintAgentState(BaseModel):
     messages: Annotated[List[AnyMessage], add_messages] = Field(default_factory=list)
     user_message: str = ""
     document_text: Optional[str] = None
+    document_bytes_b64: Optional[str] = None
+    document_mime_type: Optional[str] = None
     structural_chunks: Optional[Any] = None
     intent: Optional[str] = None
     existing_fields: Dict[str, Any] = Field(default_factory=dict)

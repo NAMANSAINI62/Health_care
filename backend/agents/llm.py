@@ -28,7 +28,7 @@ def _get_base_clients() -> Tuple[Optional[Any], Optional[Any]]:
                 model_name=groq_model,
                 temperature=0.1,
                 timeout=20,
-                max_retries=1,
+                max_retries=0,
             )
         except Exception as e:
             logger.warning(f"Groq setup failed: {e}")
@@ -97,12 +97,16 @@ def create_structured_chain(
     groq_llm, gemini_llm = _get_base_clients()
 
     structured_candidates = []
-    for client in (groq_llm, gemini_llm):
-        if client is not None:
-            try:
-                structured_candidates.append(client.with_structured_output(output_schema))
-            except Exception as e:
-                logger.warning(f"Structured output binding failed for {type(client).__name__}: {e}")
+    if groq_llm is not None:
+        try:
+            structured_candidates.append(groq_llm.with_structured_output(output_schema, method="json_mode"))
+        except Exception as e:
+            logger.warning(f"Structured output binding failed for ChatGroq: {e}")
+    if gemini_llm is not None:
+        try:
+            structured_candidates.append(gemini_llm.with_structured_output(output_schema))
+        except Exception as e:
+            logger.warning(f"Structured output binding failed for ChatGoogleGenerativeAI: {e}")
 
     json_fallback = prompt | get_llm_model() | JsonOutputParser()
 

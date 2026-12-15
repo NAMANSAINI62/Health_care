@@ -24,6 +24,7 @@ class IntentOutput(BaseModel):
         "document_extraction",
         "general_qa",
         "out_of_scope",
+        "prompt_injection",
     ] = "log_complaint"
 
 
@@ -40,6 +41,7 @@ class ComplaintFieldsOutput(BaseModel):
     complaint_description: str = ""
     originating_site_block: str = ""
     impacted_npm: str = ""
+    extra_fields: Dict[str, Any] = Field(default_factory=dict)
 
 
 class EditComplaintOutput(BaseModel):

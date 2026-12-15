@@ -38,6 +38,10 @@ async def log_complaint_tool_node(
         raw_extracted = await _get_log_complaint_chain().ainvoke({"user_msg": user_msg})
         extracted = normalize_output(raw_extracted)
         cleaned = {k: str(extracted.get(k, "") or "") for k in ALLOWED_COMPLAINT_FIELDS}
+        raw_extra = extracted.get("extra_fields")
+        extra_fields = {str(k): str(v) for k, v in raw_extra.items() if v} if isinstance(raw_extra, dict) else {}
+        if extra_fields:
+            cleaned["extra_fields"] = extra_fields
 
         if not cleaned.get("product_name") and not cleaned.get("complaint_description"):
             cleaned["complaint_description"] = user_msg.strip()
@@ -61,6 +65,10 @@ async def log_complaint_tool_node(
 
     update["extracted_fields"] = cleaned
     update["merged_fields"] = cleaned.copy()
-    update["changed_fields"] = {k: {"old_value": "", "new_value": v} for k, v in cleaned.items() if v}
+    update["changed_fields"] = {
+        k: {"old_value": "", "new_value": str(v)}
+        for k, v in cleaned.items()
+        if v and k != "extra_fields"
+    }
 
     return Command(goto="risk_assessment_node", update=update)
