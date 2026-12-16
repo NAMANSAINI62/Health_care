@@ -12,16 +12,19 @@ import { fetchComplaintById, fetchComplaints, fetchCurrentUser } from './api/com
 const AuditLogModal = lazy(() => import('./components/AuditLogModal/AuditLogModal'));
 const ComplaintsListModal = lazy(() => import('./components/ComplaintsListModal/ComplaintsListModal'));
 const AuthScreen = lazy(() => import('./components/AuthScreen/AuthScreen'));
+const AdminPanel = lazy(() => import('./components/AdminPanel/AdminPanel'));
 
 function App() {
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [isComplaintsListOpen, setIsComplaintsListOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState('chat'); // 'chat' | 'form' on mobile (< 900px)
   const [rightPanelWidth, setRightPanelWidth] = useState(480);
   const [isResizing, setIsResizing] = useState(false);
   
   const dispatch = useDispatch();
   const { complaintId } = useSelector((state) => state.complaint);
-  const { isAuthenticated, isCheckingAuth } = useSelector((state) => state.auth);
+  const { isAuthenticated, isCheckingAuth, user } = useSelector((state) => state.auth);
+  const isQaManager = user?.role === 'qa_manager' || user?.role === 'admin';
   const leftPanelRef = useRef(null);
 
   const loadFullComplaint = useCallback(async (idToFetch) => {
@@ -67,9 +70,10 @@ function App() {
     }
   }, [dispatch]);
 
+  // Load initial complaint ONCE on login/reload (never re-trigger when user clicks New Complaint)
   useEffect(() => {
     if (!isAuthenticated) return;
-    const savedId = complaintId || sessionStorage.getItem('active_complaint_id');
+    const savedId = sessionStorage.getItem('active_complaint_id');
     if (savedId) {
       loadFullComplaint(parseInt(savedId, 10));
     } else {
@@ -81,7 +85,7 @@ function App() {
         })
         .catch((err) => console.error('Error loading user complaints:', err));
     }
-  }, [isAuthenticated, complaintId, loadFullComplaint]);
+  }, [isAuthenticated, loadFullComplaint]);
 
   // Check and verify existing user session with HttpOnly cookie
   useEffect(() => {
@@ -102,9 +106,10 @@ function App() {
   const handleMouseMove = useCallback((e) => {
     if (!isResizing) return;
     const newWidth = window.innerWidth - e.clientX;
-    if (newWidth >= 300 && newWidth <= 850) {
-      setRightPanelWidth(newWidth);
-    }
+    // Always keep at least 460px for the left Complaint Form so it never collapses/squishes
+    const maxRightWidth = Math.min(720, Math.max(320, window.innerWidth - 460));
+    const clampedWidth = Math.max(320, Math.min(newWidth, maxRightWidth));
+    setRightPanelWidth(clampedWidth);
   }, [isResizing]);
 
   const handleMouseUp = useCallback(() => {
@@ -126,6 +131,7 @@ function App() {
   }, [isResizing, handleMouseMove, handleMouseUp]);
 
   const handleNewComplaint = () => {
+    sessionStorage.removeItem('active_complaint_id');
     dispatch(resetForm());
     dispatch(clearChat());
     if (leftPanelRef.current) {
@@ -172,6 +178,15 @@ function App() {
     );
   }
 
+  // 2B. QA Manager / Admin RBAC: Render dedicated Read-Only Complaint Dossier & Approval Console
+  if (isQaManager) {
+    return (
+      <Suspense fallback={null}>
+        <AdminPanel />
+      </Suspense>
+    );
+  }
+
   // 3. Authenticated: Render the full application
   return (
     <div className="app-shell">
@@ -182,8 +197,28 @@ function App() {
         onOpenComplaintsList={() => setIsComplaintsListOpen(true)}
       />
 
+      <div className="mobile-view-tabs" role="tablist" aria-label="Workspace view">
+        <button
+          type="button"
+          className={`mobile-view-tab ${mobileTab === 'chat' ? 'active' : ''}`}
+          onClick={() => setMobileTab('chat')}
+        >
+          AI Co-Pilot Chat
+        </button>
+        <button
+          type="button"
+          className={`mobile-view-tab ${mobileTab === 'form' ? 'active' : ''}`}
+          onClick={() => setMobileTab('form')}
+        >
+          Complaint Form & Risk
+        </button>
+      </div>
+
       <main className="main-layout-resizable">
-        <div className="left-panel" ref={leftPanelRef}>
+        <div
+          className={`left-panel ${mobileTab === 'form' ? 'mobile-active' : 'mobile-hidden'}`}
+          ref={leftPanelRef}
+        >
           <ComplaintForm />
           <RiskAssessmentPanel />
         </div>
@@ -196,7 +231,10 @@ function App() {
           <div className="resizer-line" />
         </div>
 
-        <div style={{ width: `${rightPanelWidth}px`, minWidth: `${rightPanelWidth}px` }}>
+        <div
+          className={`right-panel-wrap ${mobileTab === 'chat' ? 'mobile-active' : 'mobile-hidden'}`}
+          style={{ '--right-panel-width': `${rightPanelWidth}px` }}
+        >
           <CopilotChat />
         </div>
       </main>
